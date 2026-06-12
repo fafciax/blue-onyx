@@ -766,24 +766,18 @@ impl Detector {
             );
         }
 
-        for (index, chunk) in self.resized_image.pixels.chunks_exact(3).enumerate() {
-            let y = index / self.input_width;
-            let x = index % self.input_width;
+        let Some(input_slice) = self.input.as_slice_mut() else {
+            bail!("Input tensor is not contiguous");
+        };
 
-            // Check bounds before accessing
-            if y >= self.input_height || x >= self.input_width {
-                bail!(
-                    "Index out of bounds: trying to access ({}, {}) but tensor is {}x{}",
-                    x,
-                    y,
-                    self.input_width,
-                    self.input_height
-                );
-            }
+        // split_at is faster than indexing into the tensor for each pixel
+        let (r_plane, gb_planes) = input_slice.split_at_mut(expected_pixels);
+        let (g_plane, b_plane) = gb_planes.split_at_mut(expected_pixels);
 
-            self.input[[0, 0, y, x]] = chunk[0] as f32 / 255.0;
-            self.input[[0, 1, y, x]] = chunk[1] as f32 / 255.0;
-            self.input[[0, 2, y, x]] = chunk[2] as f32 / 255.0;
+        for (i, chunk) in self.resized_image.pixels.chunks_exact(3).enumerate() {
+            r_plane[i] = chunk[0] as f32 / 255.0;
+            g_plane[i] = chunk[1] as f32 / 255.0;
+            b_plane[i] = chunk[2] as f32 / 255.0;
         }
 
         debug!(
