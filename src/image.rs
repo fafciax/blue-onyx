@@ -256,6 +256,7 @@ pub struct Resizer {
     resizer: fast_image_resize::Resizer,
     target_width: usize,
     target_height: usize,
+    temp_buffer: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -283,6 +284,7 @@ impl Resizer {
             resizer,
             target_width,
             target_height,
+            temp_buffer: Vec::new(),
         })
     }
 
@@ -390,15 +392,15 @@ impl Resizer {
 
         // ---------------------------------------------
         // CASE 3: with padding -> resize onto final buffer with offset to create letterbox
-        // (NO intermediate vector)
         // ---------------------------------------------
         {
-            let mut temp = vec![0u8; resized_w * resized_h * 3];
+            let temp_size = resized_w * resized_h * 3;
+            self.temp_buffer.resize(temp_size, 0);
 
             let mut resized_small = fast_image_resize::images::Image::from_slice_u8(
                 resized_w as u32,
                 resized_h as u32,
-                &mut temp,
+                &mut self.temp_buffer,
                 fast_image_resize::PixelType::U8x3,
             )?;
 
@@ -411,7 +413,7 @@ impl Resizer {
                 let dst_offset = ((y + pad_y) * dst_stride) + (pad_x * 3);
 
                 resized_image.pixels[dst_offset..dst_offset + src_stride]
-                    .copy_from_slice(&temp[src_offset..src_offset + src_stride]);
+                    .copy_from_slice(&self.temp_buffer[src_offset..src_offset + src_stride]);
             }
         }
 
