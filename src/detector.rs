@@ -17,7 +17,7 @@ use ort::execution_providers::DirectMLExecutionProvider;
 use ort::{
     inputs,
     session::{Session, SessionInputs, SessionOutputs},
-    value::Value,
+    value::TensorRef,
 };
 use smallvec::SmallVec;
 use std::{
@@ -115,7 +115,7 @@ impl std::fmt::Display for ObjectDetectionModel {
 impl ObjectDetectionModel {
     pub fn pre_process<'a>(
         &self,
-        input: &'a mut Array<f32, ndarray::Dim<[usize; 4]>>,
+        input: &'a Array<f32, ndarray::Dim<[usize; 4]>>,
         orig_size: &'a Array<i64, ndarray::Dim<[usize; 2]>>,
     ) -> anyhow::Result<SessionInputs<'a, 'a>> {
         match self {
@@ -140,31 +140,31 @@ impl ObjectDetectionModel {
 }
 
 fn rt_detrv2_pre_process<'a>(
-    input: &'a mut Array<f32, ndarray::Dim<[usize; 4]>>,
+    input: &'a Array<f32, ndarray::Dim<[usize; 4]>>,
     orig_size: &'a Array<i64, ndarray::Dim<[usize; 2]>>,
 ) -> anyhow::Result<SessionInputs<'a, 'a>> {
     Ok(inputs![
-        "images" => Value::from_array(input.clone())?,
-        "orig_target_sizes" => Value::from_array(orig_size.clone())?,
+        "images" => TensorRef::from_array_view(input.view())?,
+        "orig_target_sizes" => TensorRef::from_array_view(orig_size.view())?,
     ]
     .into())
 }
 
 fn rf_detr_pre_process<'a>(
-    input: &'a mut Array<f32, ndarray::Dim<[usize; 4]>>,
+    input: &'a Array<f32, ndarray::Dim<[usize; 4]>>,
     _orig_size: &'a Array<i64, ndarray::Dim<[usize; 2]>>,
 ) -> anyhow::Result<SessionInputs<'a, 'a>> {
     Ok(inputs![
-        "input" => Value::from_array(input.clone())?,
+        "input" => TensorRef::from_array_view(input.view())?,
     ]
     .into())
 }
 
 fn yolo5_pre_process<'a>(
-    input: &'a mut Array<f32, ndarray::Dim<[usize; 4]>>,
+    input: &'a Array<f32, ndarray::Dim<[usize; 4]>>,
 ) -> anyhow::Result<SessionInputs<'a, 'a>> {
     Ok(inputs![
-        "images" => Value::from_array(input.clone())?,
+        "images" => TensorRef::from_array_view(input.view())?,
     ]
     .into())
 }
@@ -787,7 +787,7 @@ impl Detector {
         let pre_process_model_input_start = Instant::now();
         let session_inputs = self
             .object_detection_model
-            .pre_process(&mut self.input, &orig_size)?;
+            .pre_process(&self.input, &orig_size)?;
 
         debug!(
             "Pre-process model input time: {:?}",
