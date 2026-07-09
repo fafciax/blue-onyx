@@ -273,7 +273,7 @@ fn rf_detr_post_process(
     }
 
     // Sort by score (descending) and take top predictions
-    all_scores.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    all_scores.sort_unstable_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
     let mut predictions = SmallVec::<[Prediction; 10]>::new();
 
