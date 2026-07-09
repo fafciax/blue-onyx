@@ -48,7 +48,7 @@ pub fn decode_jpeg(name: Option<String>, jpeg: Bytes, image: &mut Image) -> anyh
         .set_strict_mode(true)
         .set_use_unsafe(true)
         .jpeg_set_out_colorspace(ColorSpace::RGB);
-    let cursor = ZCursor::new(jpeg.to_vec());
+    let cursor = ZCursor::new(jpeg);
     let mut decoder = JpegDecoder::new_with_options(cursor, options);
     // We need to decode the headers first to get the output buffer size
     decoder.decode_headers()?;
@@ -122,7 +122,10 @@ pub fn encode_maybe_draw_boundary_boxes_and_save_jpeg(
 }
 
 pub fn is_jpeg(image_name: &str) -> bool {
-    image_name.to_lowercase().ends_with(".jpg") || image_name.to_lowercase().ends_with(".jpeg")
+    let name = image_name.as_bytes();
+    let len = name.len();
+    (len >= 4 && name[len - 4..].eq_ignore_ascii_case(b".jpg"))
+        || (len >= 5 && name[len - 5..].eq_ignore_ascii_case(b".jpeg"))
 }
 
 pub fn create_random_jpeg_name() -> String {
@@ -171,16 +174,34 @@ pub fn create_dynamic_image_maybe_with_boundary_box(
     base_width: u32,
     base_height: u32,
 ) -> anyhow::Result<DynamicImage> {
+    create_dynamic_image_maybe_with_boundary_box_from_pixels(
+        predictions,
+        decoded_image.width,
+        decoded_image.height,
+        decoded_image.pixels.clone(),
+        base_width,
+        base_height,
+    )
+}
+
+fn create_dynamic_image_maybe_with_boundary_box_from_pixels(
+    predictions: Option<&[Prediction]>,
+    width: usize,
+    height: usize,
+    pixels: Vec<u8>,
+    base_width: u32,
+    base_height: u32,
+) -> anyhow::Result<DynamicImage> {
     let (thickness, legend_size) = boundary_box_config(
-        decoded_image.width as u32,
-        decoded_image.height as u32,
+        width as u32,
+        height as u32,
         base_width,
         base_height,
     );
     let mut img = ImageBuffer::from_vec(
-        decoded_image.width as u32,
-        decoded_image.height as u32,
-        decoded_image.pixels.clone(),
+        width as u32,
+        height as u32,
+        pixels,
     )
     .ok_or_else(|| anyhow::anyhow!("Failed to create image buffer"))?;
     let font = if legend_size > 0 {
@@ -435,9 +456,15 @@ pub fn draw_boundary_boxes_on_encoded_image(
 ) -> anyhow::Result<Bytes> {
     let mut image = Image::default();
     decode_jpeg(None, data, &mut image)?;
-    let dynamic_image_with_boundary_box = create_dynamic_image_maybe_with_boundary_box(
+    // Move pixels out to avoid cloning the entire pixel buffer
+    let width = image.width;
+    let height = image.height;
+    let pixels = std::mem::take(&mut image.pixels);
+    let dynamic_image_with_boundary_box = create_dynamic_image_maybe_with_boundary_box_from_pixels(
         Some(predictions),
-        &image,
+        width,
+        height,
+        pixels,
         base_width,
         base_height,
     )?;
